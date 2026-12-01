@@ -1,0 +1,72 @@
+{
+  // このファイルが Renovate の動きを決める
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  // 推奨設定のセット
+  "extends": ["config:recommended"],
+  下の schedule を日本時間で解釈させる
+  "timezone": "Asia/Tokyo",
+  // PRを作ってよい時間帯。毎日 0:00〜5:59 (日本時間)
+  "schedule": ["* 0-5 * * *"],
+  // リリースから7日経つまでは更新PRを「待機中」にする設定
+  // ダイジェスト更新には効かない(下の packageRules で別扱いにしている)
+  "minimumReleaseAge": "7 days",
+  // OSV(脆弱性データベース)に基づくセキュリティ更新を有効にする
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    // 脆弱性対応の更新は、7日待たずにすぐ出す
+    "minimumReleaseAge": null,
+    "labels": ["security"]
+  },
+
+  // 全体の既定は「自動マージしない」。下の packageRules で個別に許可している
+  "automerge": false,
+  "automergeType": "pr",
+
+  // ===== CIで使うツールのバージョンを追う設定 =====
+  // ワークフロー(.github/workflows/*.yml)の中に書いた環境変数
+  // (例: GOVULNCHECK_VERSION: v1.2.3)を正規表現で見つけて、
+  // 新しいバージョンが出たらRenovateにPRを作らせる。
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "CI で使う gh-actions-lock（GitHub CLI 拡張）のバージョン",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["GH_ACTIONS_LOCK_VERSION:\\s*(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "github/gh-actions-lock",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
+    }
+  ],
+
+  // ===== 個別ルール =====
+  "packageRules": [
+    {
+      // Goモジュールと Dockerfile の minor/patch 更新は、
+      // 必須チェック(CI)が通ったら自動でマージする。
+      "matchManagers": ["gomod", "dockerfile"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
+    {
+      // Dockerイメージのタグに @sha256:... を付けて固定する。
+      // 固定すると、タグの中身が黙って入れ替わらず、
+      // 中身が変わったときは「digest」更新のPRとして届く。
+      "matchManagers": ["dockerfile"],
+      "matchDatasources": ["docker"],
+      "pinDigests": true
+    },
+    {
+    // 【回避策】ダイジェスト更新は「リリース日時」を持たないため、
+    // 既定の設定だと renovate/stability-days が永遠に pending のままになる。
+    // 年齢チェックを「日時があれば見る、なければ通す」に緩める。
+    // 経緯: https://github.com/renovatebot/renovate/discussions/45202
+    // 修正の進捗: https://github.com/renovatebot/renovate/issues/45236
+    // Renovate側が修正されたら、このルールを外して stability-days が
+    // 緑になるか確認して、削除を検討する。(設定日 2026-12-01)
+    "matchManagers": ["dockerfile"],
+    "matchUpdateTypes": ["pinDigest", "digest"],
+    "minimumReleaseAgeBehaviour": "timestamp-optional",
+    "automerge": true
+    }
+  ]
+}
